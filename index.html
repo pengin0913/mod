@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>myDV 影片索引</title>
+<meta name="description" content="myDV 影片索引：線上觀看並撰寫時間點筆記">
+<meta property="og:title" content="myDV 影片索引">
+<meta property="og:description" content="線上觀看並撰寫時間點筆記">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f7f9;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif; color: #1f2328; }
+  #app { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; border: 0; display: block; }
+
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #f6f7f9; z-index: 5; transition: opacity .3s; padding: 20px; }
+  .overlay.hide { opacity: 0; pointer-events: none; }
+  .box { max-width: 460px; text-align: center; line-height: 1.6; }
+  .spinner { width: 36px; height: 36px; margin: 0 auto 14px; border: 3px solid #dfe3e8; border-top-color: #1a73e8;
+    border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .muted { color: #667085; font-size: 13px; }
+  .btn { display: inline-block; margin-top: 12px; padding: 8px 16px; border-radius: 8px; background: #1a73e8;
+    color: #fff; text-decoration: none; font-size: 14px; }
+  .btn.ghost { background: transparent; color: #1a73e8; border: 1px solid #c6d4f5; margin-left: 6px; }
+  ul { text-align: left; padding-left: 20px; font-size: 13px; color: #444; }
+  #help { display: none; position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6;
+    background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.15);
+    padding: 12px 16px; width: min(460px, calc(100vw - 24px)); font-size: 14px; line-height: 1.5; }
+  #help.show { display: block; }
+  #help .x { position: absolute; top: 6px; right: 10px; border: 0; background: none; font-size: 18px; cursor: pointer; color: #667085; }
+  #help p { margin: 0 0 4px; }
+  #help .btn { margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<div id="overlay" class="overlay">
+  <div class="box">
+    <div class="spinner"></div>
+    <div>正在載入影片索引…</div>
+    <div class="muted">第一次開啟可能需要幾秒鐘</div>
+  </div>
+</div>
+
+<div id="help" role="dialog" aria-label="載入問題">
+      <button class="x" title="關閉" onclick="this.parentNode.classList.remove('show')">×</button>
+      <p><b>畫面一直沒有出現？</b></p>
+      <p class="muted">可能的原因：</p>
+      <ul>
+        <li>瀏覽器封鎖了第三方 Cookie（Safari、無痕模式較常見）</li>
+        <li>網頁應用程式的存取權不是「所有人」，需要登入 Google，但登入頁不能放在框架裡</li>
+        <li>同時登入了多個 Google 帳號</li>
+      </ul>
+      <a id="openNew" class="btn" href="#" target="_blank" rel="noopener">在新分頁開啟</a>
+      <a class="btn ghost" href="javascript:location.reload()">重新載入</a>
+</div>
+
+<noscript><p style="padding:20px">請啟用 JavaScript 才能使用本頁。</p></noscript>
+
+<script>
+(function () {
+  /* ======== 設定：換成你的 Apps Script 部署網址（/exec 結尾） ======== */
+  var EXEC_URL = 'https://script.google.com/macros/s/AKfycby5P1zu08F49uKznYHrfjvF7aLsbGy28BtJMrvTpTXPRnK1MwX6UUSN2d3POvgjqzPG/exec';
+  var SITE_TITLE = 'myDV 影片索引';
+  var SLOW_MS = 15000;                // 超過這個時間還沒就緒，就顯示排除問題說明
+  /* =================================================================== */
+
+  var ID_RE = /^[A-Za-z0-9_-]{10,100}$/;
+  var overlay = document.getElementById('overlay');
+
+  if (EXEC_URL.indexOf('請替換') !== -1) {
+    overlay.querySelector('.box').innerHTML = '<b>尚未設定</b><p class="muted">請編輯 index.html，把 EXEC_URL 換成 Apps Script 的 /exec 網址。</p>';
+    return;
+  }
+
+  // 1) 讀取網址上的 ?v=影片ID（也支援 #v=），轉交給 Apps Script
+  var params = new URLSearchParams(location.search);
+  var hashV = new URLSearchParams(location.hash.slice(1)).get('v');
+  var v = params.get('v') || hashV || '';
+  if (!ID_RE.test(v)) v = '';
+
+  function execUrl(id) { return EXEC_URL + (id ? '?v=' + encodeURIComponent(id) : ''); }
+  document.getElementById('openNew').href = execUrl(v);
+
+  // 2) 建立 iframe（不加 sandbox：Apps Script 自己的多層 iframe 需要 scripts／same-origin／popups 等權限）
+  var frame = document.createElement('iframe');
+  frame.id = 'app';
+  frame.title = SITE_TITLE;
+  frame.src = execUrl(v);
+  frame.setAttribute('allow', 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write');
+  frame.setAttribute('allowfullscreen', '');
+  frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+  document.body.appendChild(frame);
+
+  // 3) 接收內層頁面的訊息（只接受 Apps Script 沙箱網域）
+  var ready = false;
+  function hideOverlay() { ready = true; overlay.classList.add('hide'); document.getElementById('help').classList.remove('show'); }
+
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/[a-z0-9-]+\.script\.googleusercontent\.com$/.test(e.origin)) return;
+    var d = e.data;
+    if (!d || d.source !== 'mydv') return;
+
+    if (d.type === 'ready' || d.type === 'error') hideOverlay();
+    if (d.type === 'video' && ID_RE.test(d.id || '')) {
+      // 同步網址，可直接複製分享；用 replaceState 不污染上一頁紀錄
+      var url = new URL(location.href);
+      url.searchParams.set('v', d.id);
+      url.hash = '';
+      history.replaceState(null, '', url);
+      document.title = (d.name ? String(d.name).replace(/\.[^.]+$/, '') + ' – ' : '') + SITE_TITLE;
+      document.getElementById('openNew').href = execUrl(d.id);
+    }
+  });
+
+  // 4) 遮罩只是載入動畫：iframe 載入後最多再等 4 秒就收起，避免永遠蓋住畫面
+  //    （例如被要求登入時，內層頁面不會送出 ready）
+  frame.addEventListener('load', function () {
+    setTimeout(function () { overlay.classList.add('hide'); }, 4000);
+  });
+  // 5) 太久沒收到 ready，就在底部顯示排除問題說明與「在新分頁開啟」
+  setTimeout(function () {
+    if (!ready) document.getElementById('help').classList.add('show');
+  }, SLOW_MS);
+})();
+</script>
+</body>
+</html>
